@@ -34,7 +34,7 @@ FLAG_TOKEN_EVENTS = {
 }
 # Tokens a node grants by being reached (the ini writes them as `<token>="1"` on the node, exactly like teleportfind)
 FLAG_TOKEN_LOCATIONS = {
-    "password": "Password Monitor",
+    "password": "Password Monitor (19-17)",
 }
 
 TELEPORT_HUB_REGION = "Teleport Network"
@@ -44,6 +44,8 @@ JUNGLE_TELEPORT_PAD = "1"           # "Jungle Start tp": the [Jungle Teleport] o
 EDGE_OVERRIDES = {
     # Jungle 1 -> Deep Jungle tp. ini: "jump&hook|vdash&charge" (This change attempts at moving the teleportaccess outside of the jungle, making it much harder to softlock oneself out of the jungle and temple)
     ("114", "49"): "jump&hook|vdash&charge&tpaccess&poweron&hdash",
+    # Overriding the logic to include triple shot as requirement
+    ("3", "35"): "gold&triple&xv&hdash&pillars&poweron",
 }
 # EYE SIGN LOGIC (Thanks to Greendjssa)
 SIGN_LOGIC: dict[str, tuple[str, ...]] = {
@@ -120,7 +122,7 @@ ITEM_INDEX_TO_LOCATION = {
     36: "Key Fire Spot (19-13)",
     37: "Key Caves Spot (15-09)",
     38: "Key Temple Spot (22-02)",
-    40: "Power Monitor (19-17)",
+    40: "Power Monitor (11-16)",
     41: "Gate Alpha Monitor (11-19)",
     42: "Gate Beta Monitor (19-19)",
     43: "Gate Gamma Monitor (11-20)",

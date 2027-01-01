@@ -19,7 +19,7 @@ from ..data import (
 )
 from ..rules import CLASS_A_NODE, TOKEN_RULES
 
-EXPECTED_FINGERPRINT = "30e5cea60639f659"
+EXPECTED_FINGERPRINT = "c884123b567ae327"
 EXPECTED_NODES = 121
 EXPECTED_EDGES = 275
 EXPECTED_LOCATIONS = 49
@@ -230,6 +230,14 @@ class TestEdgeRegressions(unittest.TestCase):
         """The Disk Room is the only way to Dash Booster X Spot, so a Gold Keycard placed there locks itself."""
         self.assertTrue(all("gold" in term for term in _edge("108", "110").terms))
         self.assertEqual({"110"}, {e.source for e in logic.EDGES if e.target == "13"})
+
+    def test_key_mwyah_needs_gold_and_triple(self) -> None:
+        """The ini misses the Triple Shot. The Propeller room is the only way to the key, so this edge is the whole gate."""
+        self.assertEqual(
+            (frozenset({"gold", "triple", "xv", "hdash", "pillars", "poweron"}),),
+            _edge("3", "35").terms,
+        )
+        self.assertEqual({"3"}, {e.source for e in logic.EDGES if e.target == "35"})
 
     def test_deep_jungle_override_keeps_both_movement_options(self) -> None:
         """ini: 'jump&hook|vdash&charge' == jump & (hook|vdash) & charge. The override only adds requirements."""
@@ -489,6 +497,12 @@ class TestRules(ESATestBase):
         for location in gated:
             with self.subTest(location=location, teleport_access=True):
                 self.assertTrue(self.can_reach_location(location))
+
+    def test_key_mwyah_needs_gold_and_triple(self) -> None:
+        for missing in ("Gold Keycard", "Triple Shot"):
+            with self.subTest(missing=missing):
+                self.assertFalse(self.reach_without("Key Mwyah Spot", missing))
+        self.assertTrue(self.reach_without("Key Mwyah Spot"))
 
     def test_teleport_access_is_never_placed_behind_itself(self) -> None:
         """Fill must keep Teleport Access out of the jungle and temple. Checked by generating a few seeds."""
