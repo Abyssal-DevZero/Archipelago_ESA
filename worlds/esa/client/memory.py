@@ -242,6 +242,7 @@ TH32CS_SNAPPROCESS = 0x00000002
 TH32CS_SNAPMODULE = 0x00000008
 TH32CS_SNAPMODULE32 = 0x00000010
 PROCESS_ALL_ACCESS = 0x1F0FFF
+PAGE_READWRITE = 0x04
 PAGE_EXECUTE_READWRITE = 0x40
 INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
 MEM_COMMIT = 0x1000
@@ -369,6 +370,10 @@ class Process:
                                     ctypes.byref(buf), size, ctypes.byref(put))
         k32.VirtualProtectEx(self.handle, ctypes.c_void_p(addr), size, old, ctypes.byref(old))
         return bool(ok) and put.value == size
+
+    def alloc(self, size):
+        """Fresh zeroed memory in the game, for data. It stays until the game exits. None if that fails."""
+        return k32.VirtualAllocEx(self.handle, None, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE)
 
     def read_u64(self, addr):
         b = self.read(addr, 8)

@@ -64,7 +64,7 @@ MONITOR_INDEX = {
     "Pillar 2": 46,
     "Pillar 3": 47,
     "Pillar 4": 48,
-    "Password": 50,
+    "Derelict Ship Password": 50,
 }
 
 # Code spot items: receiving one enters its spot for the maze (no item for Sign 8, the game enters it)
@@ -160,7 +160,7 @@ LOCATION_NAME_TO_ID = {
     "Key Temple Spot (22-02)": 54,
 
     # text monitor
-    "Power Monitor (19-17)": 61,
+    "Power Monitor (11-16)": 61,
     "Gate Alpha Monitor (11-19)": 62,
     "Gate Beta Monitor (19-19)": 63,
     "Gate Gamma Monitor (11-20)": 64,
@@ -169,7 +169,7 @@ LOCATION_NAME_TO_ID = {
     "Pillar 2 Monitor (20-10)": 67,
     "Pillar 3 Monitor (12-12)": 68,
     "Pillar 4 Monitor (17-08)": 69,
-    "Password Monitor": 70,
+    "Password Monitor (19-17)": 70,
 
     # postgame code spots (88 stays free for Sign Location 8)
     "Sign Location 1 (03-08)": 81,
@@ -236,7 +236,7 @@ LOCATION_FLAG = {
     "Key Caves Spot (15-09)":  (5, 40),
     "Key Temple Spot (22-02)": (5, 41),
     # text monitors
-    "Power Monitor (19-17)":      (5, 8),
+    "Power Monitor (11-16)":      (5, 8),
     "Gate Alpha Monitor (11-19)": (5, 18),
     "Gate Beta Monitor (19-19)":  (5, 19),
     "Gate Gamma Monitor (11-20)": (5, 20),
@@ -246,7 +246,7 @@ LOCATION_FLAG = {
     "Pillar 3 Monitor (12-12)":   (5, 34),
     "Pillar 4 Monitor (17-08)":   (5, 35),
     # password monitor (mark)
-    "Password Monitor":   (8, 2),
+    "Password Monitor (19-17)":   (8, 2),
     # code spots (mark), one entry each in order, no gap for Sign 8 (mark[24], FREE_SIGN_FLAG)
     "Sign Location 1 (03-08)":            (8, 11),
     "Sign Location 2 (21-14)":            (8, 12),
@@ -337,7 +337,7 @@ MONITOR_FLAG = {
     "Pillar 2":   (5, 0x21, "1"),
     "Pillar 3":   (5, 0x22, "1"),
     "Pillar 4":   (5, 0x23, "1"),
-    "Password":   (8, 2, "1"),
+    "Derelict Ship Password": (8, 2, "1"),
 }
 
 # Sign items: the real mark index the maze reads (the spot's own check goes to the shadow once redirected)

@@ -43,7 +43,7 @@ TOKEN_RULES: dict[str, Rule] = {
     "switch": Has(logic.FLAG_TOKEN_EVENTS["switch"]),
     "classa": Has(logic.FLAG_TOKEN_EVENTS["classa"]),
     "poweron": Has("Power"),
-    "password": Has("Password"),
+    "password": Has("Derelict Ship Password"),
     "keys": HasGroupUnique("Keys", count=4),
     "gates": HasGroupUnique("Gates", count=4),
     "pillars": HasGroupUnique("Pillars", count=4),
@@ -153,11 +153,11 @@ def set_completion_rule(world: ESAWorld) -> None:
     if world.options.goal == Goal.option_maze:
         world.set_completion_rule(maze_ending())    
     elif world.options.goal == Goal.option_postgame:
-        # Second ending: defeat Mwyah. The Dash Boosters are required on top so the randomizer has to put all three in reach before the goal.
+        # Second ending: Defeat Mwyah
         world.set_completion_rule(
             base_game()
             & HasGroupUnique("Pillars", count=4)
-            & HasAll(*DASH_BOOSTERS)
+            & HasAll(*DASH_BOOSTERS, "Gold Keycard", "Triple Shot") #Changed to require Keycard and Triple Shot
         )
     else:
         # First ending: defeat the virus

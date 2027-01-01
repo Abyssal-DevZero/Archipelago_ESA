@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import re
 import struct
 import sys
 import time
@@ -15,6 +16,7 @@ from CommonClient import (CommonContext, ClientCommandProcessor, get_base_parser
 from NetUtils import ClientStatus
 
 from . import memory as mem
+from .icons import PedestalIcons
 from .memory import DETACHED, READY, SLOTS, hpmax_for
 from ..data import (
     ABILITY_FLAG, CHECK_CHAR, CHECK_CHAR_BY_ID, CHECK_EXACT_IDS, CODE_SPOT_LOCATIONS, DISKETTE_INDEX, DISKETTES,
@@ -74,7 +76,7 @@ def table_slots(entry_id: str):
 
 # Monitors show the section named like the monitor: location -> (section, vanilla page 1, end there). Only page 1 is rewritten; it ends the dialogue unless the rest must still play.
 MONITOR_DIALOGUE = {
-    "Power Monitor (19-17)":      ("Power", "\xa402main generator+activated!\xc5", True),
+    "Power Monitor (11-16)":      ("Power", "\xa402main generator+activated!\xc5", True),
     "Gate Alpha Monitor (11-19)": ("gateA", "\xa402main entrance security+gate alpha locked.\xc5", True),
     "Gate Beta Monitor (19-19)":  ("gateB", "\xa402main entrance security+gate beta locked.\xc5", True),
     "Gate Gamma Monitor (11-20)": ("gateC", "\xa402main entrance security+gate gamma locked.\xc5", True),
@@ -83,7 +85,7 @@ MONITOR_DIALOGUE = {
     "Pillar 2 Monitor (20-10)":   ("2", "\xa402*pillar 2 has now been unlocked*\xd6", True),
     "Pillar 3 Monitor (12-12)":   ("3", "\xa402*pillar 3 has now been unlocked*\xd6", True),
     "Pillar 4 Monitor (17-08)":   ("4", "\xa402*pillar 4 has now been unlocked*\xd6", True),
-    "Password Monitor":   ("wrecked1", "\xa402success!\xc5", False),     # story and password follow
+    "Password Monitor (19-17)":   ("wrecked1", "\xa402success!\xc5", False),     # story and password follow
 }
 
 
@@ -101,7 +103,7 @@ ITEM_DIALOGUE = {
     **{name: "diskget" for name in DISKETTES},
     **{name: "mysteryget" for name in KEYS},
     # monitor items: the section the monitor shows once activated (never rewritten)
-    "Power": "PowerB", "Password": "wreckaccess",
+    "Power": "PowerB", "Derelict Ship Password": "wreckaccess",
     **{f"Gate {g}": "gateo" for g in ("Alpha", "Beta", "Gamma", "Delta")},
     **{f"Pillar {n}": f"{n}b" for n in range(1, 5)},
 }
@@ -446,6 +448,72 @@ def push_pickup_texts(ctx) -> list[str]:
             changed.append(f"{ID_TO_LOCATION[loc_id]} -> [{want}]")
     return changed + push_monitor_texts(ctx)
   
+def room_of(name: str) -> tuple[int, int] | None:
+    """Room in a location name: "Diskette Water Spot (04-13)" -> (4, 13)."""
+    m = re.search(r"\((\d\d)-(\d\d)\)$", name)
+    return (int(m[1]), int(m[2])) if m else None
+
+@functools.cache
+def icon_pedestals() -> dict[int, dict[int, tuple[int, int] | None]]:
+    """{pedestal: {location id: room}}. Health Packs, Diskettes and Keys have several locations on one pedestal type."""
+    out: dict[int, dict[int, tuple[int, int] | None]] = {}
+    spots = [(entry_id, LOCATION_NAME_TO_ID[loc]) for loc, (entry_id, _) in PICKUP_DIALOGUE.items()]
+    spots += [(entry_id, loc_id) for entry_id in INDEXED_DIALOGUE for _, _, loc_id in table_slots(entry_id)]
+    for entry_id, loc_id in spots:
+        pedestal = mem.ENTRY_BY_ID[entry_id].pedestal
+        if pedestal is not None:
+            out.setdefault(pedestal, {})[loc_id] = room_of(ID_TO_LOCATION[loc_id])
+    return out
+
+ROOM_TOLERANCE = 3                      # rooms between what the game reports and a key's spot, before it must be Mwyah's
+
+def on_map(room) -> bool:
+    return room is not None and all(0 <= v < 100 for v in room)
+
+def icon_location(spots, room, live: bool, checked) -> int | None:
+    """Location whose item a pedestal type has to show right now, None if it stands for none.
+    """
+    if len(spots) == 1:
+        return next(iter(spots))
+    for loc_id, spot in spots.items():
+        if spot is not None and spot == room:
+            return loc_id
+    unnamed = next((loc_id for loc_id, spot in spots.items() if spot is None), None)
+    if not on_map(room):
+        return unnamed
+
+    def distance(loc_id):
+        dx, dy = spots[loc_id][0] - room[0], spots[loc_id][1] - room[1]
+        return abs(dx) + abs(dy), dx < 0 or dy < 0              # a tie goes to the spot right of or below the room
+    near = min((loc_id for loc_id, spot in spots.items() if spot is not None and loc_id not in checked),
+               key=distance, default=None)
+    if live and unnamed is not None and (near is None or distance(near)[0] > ROOM_TOLERANCE):
+        return unnamed                                          # a key, but none of the other three is anywhere near
+    return near
+
+def current_room(att) -> tuple[int, int] | None:
+    """Room coordinates as the game has them, which may be anything outside the regular map. None if unreadable."""
+    xy = [att.game.read_value(att.vbase, i) for i in (0, 1)]
+    return (round(xy[0]), round(xy[1])) if all(v is not None and abs(v) < 1e6 for v in xy) else None
+
+def push_icons(ctx) -> list[str]:
+    """Question mark over every pedestal that holds another world's item, its own icon over the rest."""
+    if ctx.icons is None or ctx.icons.p is not ctx.att.proc:    # first poll, or the game was restarted
+        ctx.icons = PedestalIcons(ctx.att.game)
+    changed = []
+    room = current_room(ctx.att)
+    for pedestal, spots in icon_pedestals().items():
+        objects = ctx.icons.objects(pedestal)
+        loc_id = icon_location(spots, room, bool(objects), ctx.ledger)
+        ctx.icon_shows[pedestal] = loc_id
+        it = ctx.locations_info.get(loc_id)
+        if it is None and not ctx.icons_test and not (objects and loc_id is None and on_map(room)):
+            continue                                            # nothing known about it: leave it as it is
+        question = ctx.icons_test or (it is not None and it.player != ctx.slot)
+        if ctx.icons.show(pedestal, question, objects):
+            changed.append(f"{ID_TO_LOCATION.get(loc_id, 'unknown spot')} -> {ctx.icons.state(pedestal)}")
+    return changed
+
 # every code spot (checks and the free one) in flag order
 # name -> (slot, index, done char)
 SIGN_FLAGS = {
@@ -611,6 +679,31 @@ class ESACommandProcessor(ClientCommandProcessor):
         if missing:
             self.output("not found: " + ", ".join(sorted(missing)))
           
+    def _cmd_icons(self, mode: str = ""):
+        """Floating icon of each pedestal, or `/icons test` to put the question mark on all of them (again to undo)."""
+        ctx: ESAContext = self.ctx
+        if mode.lower() == "test":
+            ctx.icons_test = not ctx.icons_test
+            self.output(f"question mark on every pedestal: {'on' if ctx.icons_test else 'off'}")
+            return
+        if ctx.icons is None or self._live_game() is None:
+            self.output("nothing yet, connect and load a save first")
+            return
+        room = current_room(ctx.att)
+        raw = " / ".join(str(ctx.att.game.read_value(ctx.att.vbase, i)) for i in (0, 1))
+        self.output(("room unknown" if room is None else f"room {room[0]:02}-{room[1]:02}") + f" (game: {raw})")
+        for pedestal, spots in icon_pedestals().items():
+            for loc_id in spots:
+                it = ctx.locations_info.get(loc_id)
+                whose = "not scouted" if it is None else "own item" if it.player == ctx.slot else "other world"
+                # a shared type has one icon at a time: show it next to the location it stands for
+                state = ctx.icons.state(pedestal) if ctx.icon_shows.get(pedestal) == loc_id else "-"
+                self.output(f"{ID_TO_LOCATION[loc_id]:<36} {whose:<12} {state}")
+            if len(spots) > 1:
+                for obj, _, _ in ctx.icons.objects(pedestal):
+                    here = ID_TO_LOCATION.get(ctx.icon_shows.get(pedestal), "unknown")
+                    self.output(f"  here: {here}, pedestal +{pedestal:X}, {ctx.icons.values(obj)}")
+
     def _cmd_obj(self, offset: str = ""):
         """`/obj <hex>`: live instances of the object at runtime + offset."""
         game = self._live_game()
@@ -673,6 +766,9 @@ class ESAContext(CommonContext):
         self.pending_death: float | None = None     # monotonic time a DeathLink arrived, not yet applied
         self.last_pickup_push = 0.0
         self.values_snapshot: dict[int, float] | None = None     # /values
+        self.icons: PedestalIcons | None = None     # floating pedestal icons of the attached game
+        self.icon_shows: dict[int, int | None] = {}     # pedestal -> location id its icon stands for right now
+        self.icons_test = False             # /icons test: question mark on every pedestal
 
     async def server_auth(self, password_requested: bool = False):
         if password_requested and not self.password:
@@ -876,6 +972,8 @@ async def poll(ctx: ESAContext):
         ctx.last_pickup_push = now
         for line in push_pickup_texts(ctx):
             logger.debug("pickup message: %s", line)
+    for line in push_icons(ctx):
+        logger.debug("icon: %s", line)
 
 async def main(args):
     ctx = ESAContext(args.connect, args.password)
